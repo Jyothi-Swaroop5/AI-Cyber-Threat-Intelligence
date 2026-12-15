@@ -34,7 +34,7 @@ function Dashboard() {
     try {
       setLoading(true);
       const response = await axios.get(
-        "http://127.0.0.1:8000/api/history"
+        "https://ai-cyber-threat-intelligence-hxxp.onrender.com/api/history"
       );
       setHistory(response.data);
       setError("");

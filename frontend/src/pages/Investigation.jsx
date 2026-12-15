@@ -30,7 +30,7 @@ function Investigation() {
 
     try {
     const response = await axios.post(
-      "http://127.0.0.1:8000/api/analyze",
+     "https://ai-cyber-threat-intelligence-hxxp.onrender.com/api/analyze",
       { ip: ip.trim() }
     );
 
