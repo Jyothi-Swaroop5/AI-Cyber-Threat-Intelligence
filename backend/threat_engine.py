@@ -4,19 +4,15 @@
 import warnings
 import os
 import ipaddress
-
+from pathlib import Path
 import requests
 import numpy as np
 import tensorflow as tf
-import gymnasium as gym
-from gymnasium import spaces
 from stable_baselines3 import PPO
-from tensorflow.keras import Model
-from tensorflow.keras.layers import Input, Dense
 from dotenv import load_dotenv
 
 from database import save_to_database, get_ip_history_stats
-
+MODELS_DIR = Path(__file__).parent / "models"
 load_dotenv()
 ABUSEIPDB_KEY = os.getenv("ABUSEIPDB_KEY", "").strip()
 OTX_KEY = os.getenv("OTX_KEY", "").strip()
@@ -260,42 +256,19 @@ def process_ip(ip):
 
 
 # 8. Autoencoder anomaly detector
-# IMPORTANT: synthetic benign training data is used for this prototype.
-benign_data = np.clip(
-    np.random.normal(0.15, 0.08, size=(4000, 6)),
-    0,
-    1
-).astype(np.float32)
+# Load previously trained Autoencoder
+print("Loading trained Autoencoder...")
 
-input_layer = Input(shape=(6,))
-encoded = Dense(4, activation="relu")(input_layer)
-encoded = Dense(2, activation="relu")(encoded)
-decoded = Dense(4, activation="relu")(encoded)
-decoded = Dense(6, activation="sigmoid")(decoded)
-
-autoencoder = Model(input_layer, decoded)
-autoencoder.compile(optimizer="adam", loss="mse")
-autoencoder.fit(
-    benign_data,
-    benign_data,
-    epochs=8,
-    batch_size=64,
-    validation_split=0.1,
-    verbose=0
+autoencoder = tf.keras.models.load_model(
+    MODELS_DIR / "autoencoder.keras",
+    compile=False
 )
 
-calibration_reconstruction = autoencoder.predict(
-    benign_data[:800], verbose=0
-)
-calibration_errors = np.mean(
-    (benign_data[:800] - calibration_reconstruction) ** 2,
-    axis=1
-)
-anomaly_threshold = max(
-    float(np.percentile(calibration_errors, 95)),
-    1e-8
+anomaly_threshold = float(
+    np.load(MODELS_DIR / "anomaly_threshold.npy")
 )
 
+print("Autoencoder loaded successfully.")
 
 def calculate_anomaly_score(features):
     """Return normalized reconstruction error between 0 and 1."""
@@ -308,8 +281,6 @@ def calculate_anomaly_score(features):
 
     return float(np.clip(error / anomaly_threshold, 0, 1))
 
-
-print("Autoencoder trained; anomaly function is ready.")
 
 
 # 9. Feature preparation and threat scoring
@@ -425,83 +396,14 @@ def classify_risk(score):
     return "Critical"
 
 
-# 10. Reinforcement-learning environment and three PPO agents
-# These agents are independently trained on synthetic demonstration data.
-class CyberSecurityEnv(gym.Env):
-    def __init__(self, task):
-        super().__init__()
-        self.task = task
-        self.observation_space = spaces.Box(
-            low=0, high=1, shape=(6,), dtype=np.float32
-        )
-        self.action_space = spaces.Discrete(3)
-        self.state = np.zeros(6, dtype=np.float32)
-        self.true_risk = 0
+# 10. Load the three previously trained PPO agents
+print("Loading trained PPO agents...")
 
-    def reset(self, seed=None, options=None):
-        super().reset(seed=seed)
+agent1 = PPO.load(str(MODELS_DIR / "agent1"))
+agent2 = PPO.load(str(MODELS_DIR / "agent2"))
+agent3 = PPO.load(str(MODELS_DIR / "agent3"))
 
-        self.true_risk = int(
-            self.np_random.choice(
-                [0, 1, 2],
-                p=[0.5, 0.3, 0.2]
-            )
-        )
-
-        mean = [0.10, 0.45, 0.85][self.true_risk]
-        self.state = np.clip(
-            self.np_random.normal(mean, 0.12, size=6),
-            0,
-            1
-        ).astype(np.float32)
-
-        return self.state, {}
-
-    def step(self, action):
-        reward = (
-            2.0 if int(action) == self.true_risk else -2.0
-        )
-
-        if (
-            self.task == "response"
-            and int(action) == 2
-            and self.true_risk == 0
-        ):
-            reward -= 1.0
-
-        terminated = True
-        truncated = False
-
-        return self.state, reward, terminated, truncated, {}
-
-
-print("Training three PPO agents (this may take a few minutes)...")
-
-env1 = CyberSecurityEnv("detection")
-env2 = CyberSecurityEnv("response")
-env3 = CyberSecurityEnv("monitoring")
-
-agent1 = PPO(
-    "MlpPolicy", env1, verbose=0,
-    n_steps=128, batch_size=64,
-    learning_rate=3e-4, seed=11
-)
-agent2 = PPO(
-    "MlpPolicy", env2, verbose=0,
-    n_steps=128, batch_size=64,
-    learning_rate=3e-4, seed=22
-)
-agent3 = PPO(
-    "MlpPolicy", env3, verbose=0,
-    n_steps=128, batch_size=64,
-    learning_rate=3e-4, seed=33
-)
-
-agent1.learn(total_timesteps=3000)
-agent2.learn(total_timesteps=3000)
-agent3.learn(total_timesteps=3000)
-
-print("All three PPO agents trained.")
+print("All three PPO agents loaded successfully.")
 
 
 def multi_agent_decision(
