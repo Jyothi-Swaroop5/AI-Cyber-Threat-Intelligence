@@ -20,25 +20,28 @@ function SettingsPage() {
   const [recordCount, setRecordCount] = useState(0);
   const [lastChecked, setLastChecked] = useState("");
 
-  const checkBackend = async () => {
-    try {
-      setLoading(true);
 
-      const response = await axios.get(`${API}/api/history`);
+const checkBackend = async () => {
+  try {
+    setLoading(true);
 
+    const response = await axios.get(`${API}/api/health`, {
+      timeout: 15000,
+    });
+
+    if (response.data?.status === "online") {
       setConnected(true);
-
-      setRecordCount(
-        Array.isArray(response.data) ? response.data.length : 0
-      );
-
       setLastChecked(new Date().toLocaleString());
-    } catch {
+    } else {
       setConnected(false);
-    } finally {
-      setLoading(false);
     }
-  };
+  } catch (error) {
+    console.error("Backend health check failed:", error);
+    setConnected(false);
+  } finally {
+    setLoading(false);
+  }
+};
 
   useEffect(() => {
     checkBackend();
