@@ -30,20 +30,33 @@ function Dashboard() {
   const [error, setError] = useState("");
   const [backendConnected, setBackendConnected] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const response = await axios.get(
-        "https://ai-cyber-threat-intelligence-hxxp.onrender.com/api/history"
-      );
-      setHistory(response.data);
-      setError("");
-    } catch {
-      setError("Unable to connect to the backend.");
-    } finally {
-      setLoading(false);
+const fetchData = async () => {
+  try {
+    setLoading(true);
+
+    const response = await axios.get(
+      "https://ai-cyber-threat-intelligence-hxxp.onrender.com/api/history",
+      { timeout: 20000 }
+    );
+
+    if (!Array.isArray(response.data)) {
+      throw new Error("Invalid history response");
     }
-  };
+
+    setHistory(response.data);
+    setBackendConnected(true);
+    setError("");
+
+  } catch (error) {
+    console.error("Dashboard backend error:", error);
+
+    setBackendConnected(false);
+    setError("Unable to connect to the backend.");
+
+  } finally {
+    setLoading(false);
+  }
+};
 
   useEffect(() => {
     fetchData();
