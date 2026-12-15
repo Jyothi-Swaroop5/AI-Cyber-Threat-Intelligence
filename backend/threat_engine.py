@@ -4,22 +4,17 @@
 import warnings
 import os
 import ipaddress
-from pathlib import Path
 import requests
 import numpy as np
-import tensorflow as tf
-from stable_baselines3 import PPO
 from dotenv import load_dotenv
 
 from database import save_to_database, get_ip_history_stats
-MODELS_DIR = Path(__file__).parent / "models"
 load_dotenv()
 ABUSEIPDB_KEY = os.getenv("ABUSEIPDB_KEY", "").strip()
 OTX_KEY = os.getenv("OTX_KEY", "").strip()
 
 warnings.filterwarnings("ignore")
 np.random.seed(42)
-tf.random.set_seed(42)
 
 # 5. IP validation
 def validate_ip(raw_ip):
@@ -255,32 +250,12 @@ def process_ip(ip):
     return None
 
 
-# 8. Autoencoder anomaly detector
-# Load previously trained Autoencoder
-print("Loading trained Autoencoder...")
-
-autoencoder = tf.keras.models.load_model(
-    MODELS_DIR / "autoencoder.keras",
-    compile=False
-)
-
-anomaly_threshold = float(
-    np.load(MODELS_DIR / "anomaly_threshold.npy")
-)
-
-print("Autoencoder loaded successfully.")
-
+# 8. Lightweight deployment mode
+# The trained TensorFlow Autoencoder is kept for local demonstrations.
+# It is not loaded on Render Free because of the 512 MB RAM limit.
 def calculate_anomaly_score(features):
-    """Return normalized reconstruction error between 0 and 1."""
-    features = np.asarray(
-        features, dtype=np.float32
-    ).reshape(1, -1)
-
-    reconstructed = autoencoder.predict(features, verbose=0)
-    error = float(np.mean((features - reconstructed) ** 2))
-
-    return float(np.clip(error / anomaly_threshold, 0, 1))
-
+    """Return a neutral placeholder when the Autoencoder is not loaded."""
+    return 0.0
 
 
 # 9. Feature preparation and threat scoring
@@ -396,78 +371,56 @@ def classify_risk(score):
     return "Critical"
 
 
-# 10. Load the three previously trained PPO agents
-print("Loading trained PPO agents...")
-
-agent1 = PPO.load(str(MODELS_DIR / "agent1"))
-agent2 = PPO.load(str(MODELS_DIR / "agent2"))
-agent3 = PPO.load(str(MODELS_DIR / "agent3"))
-
-print("All three PPO agents loaded successfully.")
-
-
+# 10. Lightweight multi-agent-style decision support
+# PPO models are not loaded in this Render Free deployment.
+# These rule-based roles provide transparent recommendations, not RL inference.
 def multi_agent_decision(
     features,
     threat_score,
     insufficient_data=False
 ):
-    action1, _ = agent1.predict(
-        features, deterministic=True
-    )
-    action2, _ = agent2.predict(
-        features, deterministic=True
-    )
-    action3, _ = agent3.predict(
-        features, deterministic=True
-    )
-
-    detection_labels = {
-        0: "Low",
-        1: "Medium",
-        2: "High"
-    }
-
-    response_labels = {
-        0: "ALLOW",
-        1: "MONITOR",
-        2: "ISOLATE (SIMULATED)"
-    }
-
-    monitoring_labels = {
-        0: "Normal Monitoring",
-        1: "Enhanced Monitoring",
-        2: "Critical Monitoring"
-    }
-
     if insufficient_data:
+        detection_label = "Insufficient Data"
+        response_label = "MONITOR"
+        monitoring_label = "Enhanced Monitoring"
         final_decision = "MONITOR"
         risk_level = "Insufficient Data"
 
     elif threat_score >= 75:
+        detection_label = "High"
+        response_label = "ISOLATE (SIMULATED)"
+        monitoring_label = "Critical Monitoring"
         final_decision = "ISOLATE (SIMULATED)"
         risk_level = "Critical"
 
     elif threat_score >= 50:
+        detection_label = "High"
+        response_label = "ISOLATE (SIMULATED)"
+        monitoring_label = "Enhanced Monitoring"
         final_decision = "ISOLATE (SIMULATED)"
         risk_level = "High"
 
     elif threat_score >= 20:
+        detection_label = "Medium"
+        response_label = "MONITOR"
+        monitoring_label = "Enhanced Monitoring"
         final_decision = "MONITOR"
         risk_level = "Medium"
 
     else:
+        detection_label = "Low"
+        response_label = "ALLOW"
+        monitoring_label = "Normal Monitoring"
         final_decision = "ALLOW"
         risk_level = "Low"
 
     return {
-        "detection_agent": detection_labels[int(action1)],
-        "response_agent": response_labels[int(action2)],
-        "monitoring_agent": monitoring_labels[int(action3)],
+        "detection_agent": detection_label,
+        "response_agent": response_label,
+        "monitoring_agent": monitoring_label,
         "final_decision": final_decision,
         "risk_level": risk_level
     }
-
-
 
 
 # 12. Main IP analysis
