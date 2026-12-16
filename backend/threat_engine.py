@@ -89,12 +89,13 @@ def get_otx_data(ip):
 
 
 # 7. IP geolocation API
-# Geolocation is approximate and applies to public IP addresses only.
+# Primary: ipwho.is
+# Backup: ipapi.co
+
 def get_ip_location(ip):
     """
     Get approximate public IP location.
-    Primary: ipwho.is
-    Backup: ipapi.co
+    Uses ipwho.is first and ipapi.co as backup.
     """
 
     errors = []
@@ -114,20 +115,23 @@ def get_ip_location(ip):
                 data.get("message", "ipwho.is failed")
             )
 
+        latitude = data.get("latitude")
+        longitude = data.get("longitude")
+
+        # Do not accept a location without coordinates
+        if latitude is None or longitude is None:
+            raise RuntimeError("Coordinates not available")
+
         return {
             "city": data.get("city") or "Unknown",
             "region": data.get("region") or "Unknown",
             "country": data.get("country") or "Unknown",
             "country_code": data.get("country_code") or "",
-            "latitude": data.get("latitude"),
-            "longitude": data.get("longitude"),
+            "latitude": latitude,
+            "longitude": longitude,
             "postal_code": data.get("postal") or "Unknown",
-            "timezone": (
-                data.get("timezone", {}).get("id", "Unknown")
-            ),
-            "organization": (
-                data.get("connection", {}).get("isp", "Unknown")
-            )
+            "timezone": data.get("timezone", {}).get("id", "Unknown"),
+            "organization": data.get("connection", {}).get("isp", "Unknown")
         }
 
     except Exception as error:
@@ -148,7 +152,10 @@ def get_ip_location(ip):
                 data.get("reason", "ipapi.co failed")
             )
 
-        if data.get("latitude") is None or data.get("longitude") is None:
+        latitude = data.get("latitude")
+        longitude = data.get("longitude")
+
+        if latitude is None or longitude is None:
             raise RuntimeError("Coordinates not available")
 
         return {
@@ -156,8 +163,8 @@ def get_ip_location(ip):
             "region": data.get("region") or "Unknown",
             "country": data.get("country_name") or "Unknown",
             "country_code": data.get("country_code") or "",
-            "latitude": data.get("latitude"),
-            "longitude": data.get("longitude"),
+            "latitude": latitude,
+            "longitude": longitude,
             "postal_code": data.get("postal") or "Unknown",
             "timezone": data.get("timezone") or "Unknown",
             "organization": data.get("org") or "Unknown"
