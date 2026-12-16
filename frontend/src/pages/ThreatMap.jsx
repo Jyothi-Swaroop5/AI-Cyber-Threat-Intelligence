@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+const API_BASE_URL = import.meta.env.DEV
+  ? "http://127.0.0.1:8000"
+  : "https://ai-cyber-threat-intelligence-hxxp.onrender.com";
 import {
   MapContainer,
   TileLayer,
@@ -60,21 +63,31 @@ function ThreatMap() {
 
     try {
       const response = await axios.get(
-        "https://ai-cyber-threat-intelligence-hxxp.onrender.com/api/history"
+        `${API_BASE_URL}/api/history`
       );
 
       console.log("API History:", response.data);
       console.table(response.data);
 
-      setRecords(
-        response.data.filter(
-          (item) =>
-            Number.isFinite(Number(item.latitude)) &&
-            Number.isFinite(Number(item.longitude)) &&
-            item.latitude !== null &&
-            item.longitude !== null
-        )
-      );
+setRecords(
+  response.data.filter((item) => {
+    const lat = Number(item.latitude);
+    const lon = Number(item.longitude);
+
+    return (
+      item.latitude !== null &&
+      item.latitude !== "" &&
+      item.longitude !== null &&
+      item.longitude !== "" &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lon >= -180 &&
+      lon <= 180
+    );
+  })
+);
     } catch {
       setError("Unable to load threat locations. Check your backend.");
     } finally {
