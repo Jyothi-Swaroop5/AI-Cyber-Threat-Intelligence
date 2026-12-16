@@ -93,37 +93,13 @@ def get_otx_data(ip):
 def get_ip_location(ip):
     """
     Get approximate public IP location.
-    Primary: ipapi.co
-    Backup: ipwho.is
+    Primary: ipwho.is
+    Backup: ipapi.co
     """
 
-    # Primary geolocation API
-    try:
-        response = requests.get(
-            f"https://ipapi.co/{ip}/json/",
-            timeout=15
-        )
-        response.raise_for_status()
+    errors = []
 
-        data = response.json()
-
-        if not data.get("error") and data.get("latitude") is not None:
-            return {
-                "city": data.get("city") or "Unknown",
-                "region": data.get("region") or "Unknown",
-                "country": data.get("country_name") or "Unknown",
-                "country_code": data.get("country_code") or "",
-                "latitude": data.get("latitude"),
-                "longitude": data.get("longitude"),
-                "postal_code": data.get("postal") or "Unknown",
-                "timezone": data.get("timezone") or "Unknown",
-                "organization": data.get("org") or "Unknown"
-            }
-
-    except Exception:
-        pass
-
-    # Backup geolocation API
+    # PRIMARY API: ipwho.is
     try:
         response = requests.get(
             f"https://ipwho.is/{ip}",
@@ -135,7 +111,7 @@ def get_ip_location(ip):
 
         if not data.get("success"):
             raise RuntimeError(
-                data.get("message", "Backup geolocation failed")
+                data.get("message", "ipwho.is failed")
             )
 
         return {
@@ -155,9 +131,44 @@ def get_ip_location(ip):
         }
 
     except Exception as error:
-        raise RuntimeError(
-            f"Both geolocation APIs failed. Backup error: {error}"
+        errors.append(f"ipwho.is: {error}")
+
+    # BACKUP API: ipapi.co
+    try:
+        response = requests.get(
+            f"https://ipapi.co/{ip}/json/",
+            timeout=15
         )
+        response.raise_for_status()
+
+        data = response.json()
+
+        if data.get("error"):
+            raise RuntimeError(
+                data.get("reason", "ipapi.co failed")
+            )
+
+        if data.get("latitude") is None or data.get("longitude") is None:
+            raise RuntimeError("Coordinates not available")
+
+        return {
+            "city": data.get("city") or "Unknown",
+            "region": data.get("region") or "Unknown",
+            "country": data.get("country_name") or "Unknown",
+            "country_code": data.get("country_code") or "",
+            "latitude": data.get("latitude"),
+            "longitude": data.get("longitude"),
+            "postal_code": data.get("postal") or "Unknown",
+            "timezone": data.get("timezone") or "Unknown",
+            "organization": data.get("org") or "Unknown"
+        }
+
+    except Exception as error:
+        errors.append(f"ipapi.co: {error}")
+
+    raise RuntimeError(
+        "Both geolocation APIs failed. " + " | ".join(errors)
+    )
 
 def empty_ip_result(ip):
     """Return a consistent result structure for every IP analysis."""
