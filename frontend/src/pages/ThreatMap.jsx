@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
-const API_BASE_URL = import.meta.env.DEV
-  ? "http://127.0.0.1:8000"
-  : "https://ai-cyber-threat-intelligence-hxxp.onrender.com";
+const API_BASE_URL =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1"
+    ? "http://127.0.0.1:8000"
+    : "https://ai-cyber-threat-intelligence-hxxp.onrender.com";
 import {
   MapContainer,
   TileLayer,

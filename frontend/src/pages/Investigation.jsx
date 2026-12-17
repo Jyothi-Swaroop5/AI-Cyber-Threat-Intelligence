@@ -1,3 +1,8 @@
+const API_BASE_URL =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1"
+    ? "http://127.0.0.1:8000"
+    : "https://ai-cyber-threat-intelligence-hxxp.onrender.com";
 import { useState } from "react";
 import axios from "axios";
 import {
@@ -30,7 +35,7 @@ function Investigation() {
 
     try {
     const response = await axios.post(
-     "http://127.0.0.1:8000/api/analyze",
+      `${API_BASE_URL}/api/analyze`,
       { ip: ip.trim() }
     );
 
