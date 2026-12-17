@@ -12,7 +12,7 @@ from database import save_to_database, get_ip_history_stats
 load_dotenv()
 ABUSEIPDB_KEY = os.getenv("ABUSEIPDB_KEY", "").strip()
 OTX_KEY = os.getenv("OTX_KEY", "").strip()
-
+IPGEOLOCATION_API_KEY = os.getenv("IPGEOLOCATION_API_KEY", "").strip()
 warnings.filterwarnings("ignore")
 np.random.seed(42)
 
@@ -94,13 +94,15 @@ def get_otx_data(ip):
 
 def get_ip_location(ip):
     """
-    Get approximate public IP location.
-    Uses ipwho.is first and ipapi.co as backup.
+    Get IP location using three providers:
+    1. ipwho.is
+    2. ipapi.co
+    3. IPGeolocation.io
     """
 
     errors = []
 
-    # PRIMARY API: ipwho.is
+    # PROVIDER 1: ipwho.is
     try:
         response = requests.get(
             f"https://ipwho.is/{ip}",
@@ -111,14 +113,11 @@ def get_ip_location(ip):
         data = response.json()
 
         if not data.get("success"):
-            raise RuntimeError(
-                data.get("message", "ipwho.is failed")
-            )
+            raise RuntimeError(data.get("message", "ipwho.is failed"))
 
         latitude = data.get("latitude")
         longitude = data.get("longitude")
 
-        # Do not accept a location without coordinates
         if latitude is None or longitude is None:
             raise RuntimeError("Coordinates not available")
 
@@ -137,7 +136,7 @@ def get_ip_location(ip):
     except Exception as error:
         errors.append(f"ipwho.is: {error}")
 
-    # BACKUP API: ipapi.co
+    # PROVIDER 2: ipapi.co
     try:
         response = requests.get(
             f"https://ipapi.co/{ip}/json/",
@@ -148,9 +147,7 @@ def get_ip_location(ip):
         data = response.json()
 
         if data.get("error"):
-            raise RuntimeError(
-                data.get("reason", "ipapi.co failed")
-            )
+            raise RuntimeError(data.get("reason", "ipapi.co failed"))
 
         latitude = data.get("latitude")
         longitude = data.get("longitude")
@@ -173,8 +170,55 @@ def get_ip_location(ip):
     except Exception as error:
         errors.append(f"ipapi.co: {error}")
 
+    # PROVIDER 3: IPGeolocation.io
+    try:
+        if not IPGEOLOCATION_API_KEY:
+            raise RuntimeError("IPGEOLOCATION_API_KEY is missing")
+
+        response = requests.get(
+            "https://api.ipgeolocation.io/v3/ipgeo",
+            params={
+                "apiKey": IPGEOLOCATION_API_KEY,
+                "ip": ip
+            },
+            timeout=20
+        )
+        response.raise_for_status()
+
+        data = response.json()
+
+        location = data.get("location") or {}
+        timezone = data.get("time_zone") or {}
+        asn = data.get("asn") or {}
+        company = data.get("company") or {}
+
+        latitude = location.get("latitude")
+        longitude = location.get("longitude")
+
+        if latitude is None or longitude is None:
+            raise RuntimeError("Coordinates not available")
+
+        return {
+            "city": location.get("city") or "Unknown",
+            "region": location.get("state_prov") or "Unknown",
+            "country": location.get("country_name") or "Unknown",
+            "country_code": location.get("country_code2") or "",
+            "latitude": float(latitude),
+            "longitude": float(longitude),
+            "postal_code": location.get("zipcode") or "Unknown",
+            "timezone": timezone.get("name") or "Unknown",
+            "organization": (
+                company.get("name")
+                or asn.get("organization")
+                or "Unknown"
+            )
+        }
+
+    except Exception as error:
+        errors.append(f"IPGeolocation.io: {error}")
+
     raise RuntimeError(
-        "Both geolocation APIs failed. " + " | ".join(errors)
+        "All three geolocation APIs failed. " + " | ".join(errors)
     )
 
 def empty_ip_result(ip):
